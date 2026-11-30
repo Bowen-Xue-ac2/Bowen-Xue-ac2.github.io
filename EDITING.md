@@ -18,6 +18,21 @@ When adding notes or sections, keep existing `id` values, canvas elements, and b
 
 No package install or build is required. With GitHub Pages set to the `main` branch and `/ (root)`, committed changes publish automatically after the Pages build finishes.
 
+## Blog
+
+Posts are Markdown files in `_posts/`, named `YYYY-MM-DD-slug.md`, with front matter:
+
+```yaml
+---
+layout: post
+title: "Title"
+date: 2026-11-30
+categories: [engineering, architecture]
+---
+```
+
+Pushing to `main` rebuilds the site; the post appears at `/engineering/architecture/slug/`. The blog index is `blog/index.html`, and the homepage links to it in the nav. The showcase homepage is untouched by Jekyll: files without front matter are copied through as-is. Do not re-add `.nojekyll` — it disables the Jekyll build and the blog with it.
+
 
 ## Personal Agent pages
 

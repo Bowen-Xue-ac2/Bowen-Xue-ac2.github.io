@@ -3,3 +3,17 @@
 /* Personal Agent information and policy pages. */
 .footer-info{flex:1;min-width:0}.agent-note{max-width:680px;margin:8px 0;font-size:12px;line-height:1.7}.footer-links{margin:8px 0 0;justify-content:flex-start;flex-wrap:wrap;gap:4px 10px;font-size:12px;line-height:1.8}.footer-links span{margin:0;font:inherit;opacity:1}.footer-links a{overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.footer-links a:hover{opacity:.8}footer>a:last-child{flex-shrink:0}.policy-page{min-height:100svh;display:flex;flex-direction:column}.policy-main{flex:1;padding:70px 4.5% 100px}.policy-content{width:100%;max-width:820px;margin:0 auto}.policy-content .section-label{margin:0 0 28px}.policy-content h1{font-size:clamp(40px,6vw,72px);line-height:1.2;letter-spacing:-.04em}.policy-copy{font-size:18px;line-height:2;margin:38px 0 0;overflow-wrap:anywhere}.policy-contact{font-size:16px;line-height:1.9;margin:24px 0 0}.policy-contact a{text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere}
 @media(max-width:760px){footer{flex-wrap:wrap;align-items:flex-start;gap:18px}.footer-info{flex-basis:calc(100% - 65px)}.agent-note,.footer-links{font-size:11px}.footer-links span{display:inline}.policy-main{padding:50px 6% 70px}.policy-copy{font-size:16px;line-height:1.95;margin-top:28px}.policy-contact{font-size:14px}.policy-content .section-label{font-size:9px;letter-spacing:1px}}
+
+/* Blog posts. */
+.post-meta{font:11px/1.6 'Courier New',monospace;letter-spacing:1.1px;opacity:.75;margin:20px 0 0}
+.policy-copy h2{font-size:clamp(28px,3.4vw,40px);line-height:1.15;letter-spacing:-.03em;margin:56px 0 0}
+.policy-copy h3{font-size:22px;letter-spacing:-.02em;margin:40px 0 0}
+.policy-copy p{margin:24px 0 0}
+.policy-copy ul,.policy-copy ol{margin:24px 0 0;padding-left:26px;line-height:1.9}
+.policy-copy li{margin:8px 0}
+.policy-copy pre{background:#001a5e;border:1px solid var(--line);padding:18px 20px;overflow-x:auto;margin:28px 0 0;font:14px/1.7 'Courier New',monospace}
+.policy-copy code{font:15px 'Courier New',monospace;background:#001a5e;padding:2px 6px}
+.policy-copy pre code{background:none;padding:0}
+.post-list{list-style:none;margin:36px 0 0;padding:0;font-size:18px;line-height:2.2}
+.post-list .post-date{font:12px 'Courier New',monospace;opacity:.7;margin-right:14px}
+.post-list a{text-decoration:underline;text-underline-offset:4px}

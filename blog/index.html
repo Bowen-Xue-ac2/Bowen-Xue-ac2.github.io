@@ -1,0 +1,12 @@
+---
+layout: page
+title: Blog
+description: Engineering notes by Bowen.
+---
+<p class="section-label">ENGINEERING NOTES</p>
+<h1>Blog</h1>
+<ul class="post-list">
+{% for post in site.posts %}
+  <li><span class="post-date">{{ post.date | date: "%Y-%m-%d" }}</span><a href="{{ post.url }}">{{ post.title }}</a></li>
+{% endfor %}
+</ul>

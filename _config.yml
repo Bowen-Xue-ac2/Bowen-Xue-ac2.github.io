@@ -1,0 +1,8 @@
+title: BowenX
+description: Bowen's engineering notes.
+markdown: kramdown
+permalink: /:categories/:title/
+exclude:
+  - EDITING.md
+  - README.md
+  - DCO
