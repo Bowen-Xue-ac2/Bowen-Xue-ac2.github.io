@@ -1,0 +1,5 @@
+OCR-A by John Sauter, public domain.
+Upstream: https://sourceforge.net/projects/ocr-a-font/
+Source binary package: Debian fonts-ocr-a 1.0-11, https://packages.debian.org/trixie/fonts-ocr-a
+OCRA, OCRABold and OCRAItalic converted from upstream TrueType data to WOFF; glyphs unmodified.
+OCR A Extended is used only when installed locally. Its font files are not distributed here.

@@ -1,0 +1,50 @@
+/* OCR A: John Sauter's public-domain family. See assets/fonts/OCR-A-NOTICE.txt. */
+@font-face {
+  font-family: "Bowen OCR A";
+  src: url("/assets/fonts/OCRA.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bowen OCR A";
+  src: url("/assets/fonts/OCRABold.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bowen OCR A";
+  src: url("/assets/fonts/OCRAItalic.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.blog-page {
+  --blog-font: "OCR A Extended", "Bowen OCR A", "Courier New", monospace;
+  font-family: var(--blog-font);
+}
+.blog-page .section-label,
+.blog-page .post-meta,
+.blog-page .post-list .post-date,
+.blog-page .policy-copy pre,
+.blog-page .policy-copy code,
+.blog-page footer > a:last-child {
+  font-family: var(--blog-font);
+}
+.blog-page .policy-content h1,
+.blog-page .policy-copy h2,
+.blog-page .policy-copy h3 {
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.blog-page .policy-copy {
+  font-size: 16px;
+  line-height: 1.85;
+}
+.blog-page .post-list a { overflow-wrap: anywhere; }
+.blog-page .policy-copy pre { overflow-wrap: normal; }
+@media (max-width: 760px) {
+  .blog-page .policy-copy { font-size: 15px; }
+}
