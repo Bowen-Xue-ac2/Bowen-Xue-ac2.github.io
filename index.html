@@ -1,6 +1,20 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#002fa7"><meta name="description" content="BowenX — an interactive personal showcase in Klein blue."><title>BowenX — A personal space</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23002fa7'/%3E%3Ctext x='15' y='48' font-size='58' fill='white'%3Ex%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><header><a class="logo" href="#" aria-label="x home">x<span class="dot"></span></a><nav aria-label="Main navigation"><a href="#play">Playground <span>02</span></a><a href="/blog/">Blog <span>03</span></a><button id="motion" aria-pressed="false">Pause motion <span>Ⅱ</span></button></nav></header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#002fa7"><meta name="description" content="BowenX — an interactive personal showcase in Klein blue."><title>BowenX — A personal space</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23002fa7'/%3E%3Ctext x='15' y='48' font-size='58' fill='white'%3Ex%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><style>
+  #open-source {padding-top:0}
+  .contribution-intro {margin:0 0 22px;line-height:1.5}
+  .contribution-list {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;margin:0;padding:0;gap:24px}
+  .contribution-list li {display:flex;flex-direction:column;padding:18px 0 8px;border-top:1px solid #002fa74d;min-width:0;overflow-wrap:anywhere}
+  .contribution-repo h3 {font-size:clamp(18px,2vw,25px);margin:0 0 6px;font-weight:600}
+  .contribution-repo span,.contribution-date {font:11px/1.5 'Courier New',monospace}
+  .contribution-list li>p {font-size:15px;line-height:1.55;margin:14px 0 18px}
+  .contribution-list a {text-decoration:underline;text-underline-offset:4px}
+  .contribution-list a:focus-visible {outline-color:var(--blue)}
+  .contribution-pr {align-self:flex-start;margin-top:auto;font-size:13px}
+  .contribution-date {margin:18px 0 0}
+  @media(max-width:760px) {.contribution-list {grid-template-columns:1fr;gap:10px}.contribution-list li {padding:14px 0 8px}.contribution-list li>p {margin:8px 0 12px}}
+  @media(max-width:480px) {header>nav {gap:10px;flex-wrap:wrap;justify-content:flex-end}}
+</style></head>
+<body><a class="skip" href="#main">Skip to content</a><header><a class="logo" href="#" aria-label="x home">x<span class="dot"></span></a><nav aria-label="Main navigation"><a href="#play">Playground <span>02</span></a><a href="/blog/">Blog <span>03</span></a><a href="#open-source">Open source <span>04</span></a><button id="motion" aria-pressed="false">Pause motion <span>Ⅱ</span></button></nav></header>
 <main id="main"><section class="hero" aria-labelledby="profile-title">
   <div class="portrait-stage">
     <img class="portrait" src="assets/bowen-portrait.jpg" alt="Bowen standing outdoors beneath a dusk sky" width="1864" height="1280" fetchpriority="high">
@@ -13,4 +27,28 @@
 </section>
 
 <section id="play" class="play"><div class="play-heading"><div><p class="section-label">02</p><h2>Make your mark.</h2></div></div><div class="lab"><div class="lab-top"><span>THE X STUDY</span><div class="modes" role="group" aria-label="Artwork arrangement"><button class="active" data-mode="cross" aria-pressed="true">01 Cross</button><button data-mode="orbit" aria-pressed="false">02 Orbit</button><button data-mode="wave" aria-pressed="false">03 Wave</button></div></div><canvas id="study" tabindex="0" aria-label="Interactive x artwork. Use the Cross, Orbit, and Wave buttons to change its arrangement."></canvas><div class="lab-bottom"><span id="mode-caption" aria-live="polite">CROSS</span><button id="shuffle">Remix the pattern ↗</button></div></div></section>
+<section id="open-source" class="play" aria-labelledby="open-source-title">
+  <div class="play-heading"><p class="section-label">04 / GITHUB</p><h2 id="open-source-title">Open source.</h2></div>
+  <div class="lab contribution-lab">
+    <p class="contribution-intro">Selected contributions merged upstream.</p>
+    <ul class="contribution-list">
+      <li>
+        <div class="contribution-repo"><h3><a href="https://github.com/mvanhorn/last30days-skill">last30days-skill</a></h3><span>82.6k stars</span></div>
+        <p>Fixed library search so separate saved reports with the same headline both appear.</p>
+        <a class="contribution-pr" href="https://github.com/mvanhorn/last30days-skill/pull/1810">Merged PR #1810 <span aria-hidden="true">↗</span></a>
+      </li>
+      <li>
+        <div class="contribution-repo"><h3><a href="https://github.com/DeusData/codebase-memory-mcp">codebase-memory-mcp</a></h3><span>49.8k stars</span></div>
+        <p>Kept the existing CLI binary untouched when installation is skipped.</p>
+        <a class="contribution-pr" href="https://github.com/DeusData/codebase-memory-mcp/pull/2994">Merged PR #2994 <span aria-hidden="true">↗</span></a>
+      </li>
+      <li>
+        <div class="contribution-repo"><h3><a href="https://github.com/doobidoo/mcp-memory-service">mcp-memory-service</a></h3><span>2.2k stars</span></div>
+        <p>Fixed dashboard loading indicators that drifted off center while spinning.</p>
+        <a class="contribution-pr" href="https://github.com/doobidoo/mcp-memory-service/pull/2173">Merged PR #2173 <span aria-hidden="true">↗</span></a>
+      </li>
+    </ul>
+    <p class="contribution-date">Stars as of 9 December 2026.</p>
+  </div>
+</section>
 <footer><a href="#" class="footer-x" aria-label="Back to top">x</a><div class="footer-info"><div>BowenX</div><p class="agent-note">This is the homepage for my personal-use Personal Agent, which uses Google OAuth to access Google data for tasks I request.</p><nav class="footer-links" aria-label="Contact and policies"><span>Contact: <a href="mailto:318502935+Bowen-Xue-ac2@users.noreply.github.com">318502935+Bowen-Xue-ac2@users.noreply.github.com</a></span><span aria-hidden="true">·</span><a href="privacy.html" lang="zh-CN">隐私政策</a><span aria-hidden="true">·</span><a href="terms.html" lang="zh-CN">使用条款</a></nav></div><a href="#">BACK TO TOP ↑</a></footer></main><script src="app.js"></script></body></html>
