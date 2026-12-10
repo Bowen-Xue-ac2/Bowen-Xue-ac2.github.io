@@ -1,0 +1,51 @@
+# Notion -> GitHub Pages blog sync
+
+name: Notion blog sync
+
+on:
+  schedule:
+    # Every 6 hours
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      # Notion database id for the "Posts" database. Not a secret; safe to
+      # keep here. Override with the NOTION_DATABASE_ID repo secret if set.
+      NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID || '432fdd58-2994-8126-a1ec-fc078f3ffa4a' }}
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: sync/package-lock.json
+
+      - name: Install sync dependencies
+        run: npm ci
+        working-directory: sync
+
+      - name: Sync Published posts from Notion
+        run: node sync/sync.mjs
+
+      - name: Commit changes
+        run: |
+          git config user.name "notion-blog-sync"
+          git config user.email "notion-blog-sync@users.noreply.github.com"
+          git add _posts
+          git add assets/notion 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Sync blog posts from Notion"
+            git push
+          fi
