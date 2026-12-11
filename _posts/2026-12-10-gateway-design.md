@@ -2,65 +2,176 @@
 layout: post
 title: "Gateway Design"
 date: 2026-12-10
-categories: [engineering, architecture]
+categories: ["engineering", "architecture"]
 ---
+This is a tech log for the @SILCAI gateway update.
 
-This is a tech log for @SILCAI gateway update.
+
 This log will cover three sections:
+
 1. The previous server gateway & the collapse log
 2. New architecture
 3. The gateway deploy process
 
+# SECTION I
 
-SECTION I:
 
-<!-- Mermaid source used to render the SVG below:
+## What the September 13 outage logs show
+
+
+On September 13, 2026, the authentication service recorded **3,778 failures across 4,265 login attempts (88.6%)**. The 09:21 and 09:22 minute buckets accounted for 1,271 of those failures. In the same window, Docker recorded a health-check failure classified as `healthcheck_missing_curl`. The application log shows a separate chat-service shutdown and startup sequence around 09:53:40.
+
+
+```text
+timestamp                       service       level  category
+2026-09-13 09:21:00.356         auth_service  error  other
+2026-09-13 09:21:01.105         auth_service  error  other
+2026-09-13T09:21:25.003+08:00  dockerd       info   healthcheck_missing_curl
+2026-09-13 09:53:39.987         chat_service  info   other
+2026-09-13 09:53:40.580         chat_service  info   other
+```
+
+
+Selected rows from the sanitized application and Docker exports, with caller locations omitted. Application timestamps have no timezone marker. The timeline assumes they use the same UTC+08:00 offset as the Docker export. The chat lifecycle interpretation comes from matching the recorded caller locations to a historical source snapshot.
+
+
+The clearest user-facing symptom was the spike in failed logins. The health-check classification points to a probe that could not run, and the later chat lifecycle events are consistent with a restart. The incident’s root cause remains undetermined. The gateway design below shows how a downstream failure could affect more requests, including through synchronous discovery lookups and a fresh gRPC connection on every forwarded request.
+
+
+```mermaid
 flowchart TB
-  subgraph OLD["Legacy · 71a55af"]
-    direction TB
-    OM["G/main.go"]
-    OA["P/servicediscovery/route_manager.go<br/>Startup-side RouteManager"]
-    OC["G/internal/handler/chat_conversations.go"]
-    OH["G/internal/handler/handler.go"]
-    OR["P/servicediscovery/route_manager.go<br/>Forwarding-side RouteManager"]
-    OE[("etcd")]
-    OB["Business gRPC services"]
+    subgraph OLD["Legacy · 71a55af"]
+      direction TB
+      OM["G/main.go"]
+      OA["P/servicediscovery/route_manager.go<br/>Startup-side RouteManager"]
+      OC["G/internal/handler/chat_conversations.go"]
+      OH["G/internal/handler/handler.go"]
+      OR["P/servicediscovery/route_manager.go<br/>Forwarding-side RouteManager"]
+      OE[("etcd")]
+      OB["Business gRPC services"]
 
-    OM -.->|"initServiceDiscovery → NewRouteManager / LoadRoutes / WatchRoutes"| OA
-    OA -.->|"Write config routes; watch change logs; no snapshots for requests"| OE
-    OC -->|"sendConversationMessage → Rewrite internal routes → handleRequest(c)"| OH
-    OH -->|"GetRoute(routeKey) → GetServiceAddresses(serviceName)"| OR
-    OR -->|"Every successful dynamic forward reads twice, synchronously"| OE
-    OR -->|"Return route and addresses; handler takes addresses[0]"| OH
-    OH -->|"grpc.Dial → WithTimeout → conn.Invoke"| OB
-    OB -->|"After return, conn.Close; handler writes HTTP response"| OH
-  end
--->
+      OM -.->|"initServiceDiscovery → NewRouteManager / LoadRoutes / WatchRoutes"| OA
+      OA -.->|"Write config routes; watch change logs; no snapshots for requests"| OE
+      OC -->|"sendConversationMessage → Rewrite internal routes → handleRequest(c)"| OH
+      OH -->|"GetRoute(routeKey) → GetServiceAddresses(serviceName)"| OR
+      OR -->|"Every successful dynamic forward reads twice, synchronously"| OE
+      OR -->|"Return route and addresses; handler takes addresses[0]"| OH
+      OH -->|"grpc.Dial → WithTimeout → conn.Invoke"| OB
+      OB -->|"After return, conn.Close; handler writes HTTP response"| OH
+    end
+```
 
-<figure id="gateway-legacy-diagram" style="box-sizing:border-box;width:min(1120px, calc(100vw - 48px));margin:1.5rem 0 1.5rem 50%;transform:translateX(-50%)">
-  <div role="region" aria-label="Legacy gateway diagram; scroll horizontally when needed" tabindex="0" style="overflow-x:auto;background:#f8faff;border:1px solid #9fb2d4;border-radius:8px">
-    <svg id="gateway-legacy-flow" xmlns="http://www.w3.org/2000/svg" viewBox="-7.5 -9 1298.3511962890625 526.9541015625" role="img" aria-labelledby="gateway-diagram-title" style="display:block;width:100%;min-width:1080px;height:auto"><title id="gateway-diagram-title">Legacy SILCAI gateway flow, from routing and service discovery to the gRPC call and HTTP response</title><style>#gateway-legacy-flow{font-family:system-ui,sans-serif;font-size:15px;fill:#0f254f;}#gateway-legacy-flow .error-icon{fill:hsl(40, 100%, 100%);}#gateway-legacy-flow .error-text{fill:#000000;stroke:#000000;}#gateway-legacy-flow .edge-thickness-normal{stroke-width:2px;}#gateway-legacy-flow .edge-thickness-thick{stroke-width:3.5px;}#gateway-legacy-flow .edge-pattern-solid{stroke-dasharray:0;}#gateway-legacy-flow .edge-pattern-dashed{stroke-dasharray:3;}#gateway-legacy-flow .edge-pattern-dotted{stroke-dasharray:2;}#gateway-legacy-flow .marker{fill:#456197;stroke:#456197;}#gateway-legacy-flow .marker.cross{stroke:#456197;}#gateway-legacy-flow svg{font-family:system-ui,sans-serif;font-size:15px;}#gateway-legacy-flow .label{font-family:system-ui,sans-serif;color:#0f254f;}#gateway-legacy-flow .cluster-label text{fill:#000000;}#gateway-legacy-flow .cluster-label span,#gateway-legacy-flow p{color:#000000;}#gateway-legacy-flow .label text,#gateway-legacy-flow span,#gateway-legacy-flow p{fill:#0f254f;color:#0f254f;}#gateway-legacy-flow .node rect,#gateway-legacy-flow .node circle,#gateway-legacy-flow .node ellipse,#gateway-legacy-flow .node polygon,#gateway-legacy-flow .node path{fill:#edf3ff;stroke:#31519a;stroke-width:1px;}#gateway-legacy-flow .flowchart-label text{text-anchor:middle;}#gateway-legacy-flow .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#gateway-legacy-flow .node .label{text-align:center;}#gateway-legacy-flow .node.clickable{cursor:pointer;}#gateway-legacy-flow .arrowheadPath{fill:#0b0b0b;}#gateway-legacy-flow .edgePath .path{stroke:#456197;stroke-width:2.0px;}#gateway-legacy-flow .flowchart-link{stroke:#456197;fill:none;}#gateway-legacy-flow .edgeLabel{background-color:#ffffff;text-align:center;}#gateway-legacy-flow .edgeLabel rect{opacity:0.5;background-color:#ffffff;fill:#ffffff;}#gateway-legacy-flow .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#gateway-legacy-flow .cluster rect{fill:#f8faff;stroke:#9fb2d4;stroke-width:1px;}#gateway-legacy-flow .cluster text{fill:#000000;}#gateway-legacy-flow .cluster span,#gateway-legacy-flow p{color:#000000;}#gateway-legacy-flow div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:system-ui,sans-serif;font-size:12px;background:hsl(40, 100%, 100%);border:1px solid hsl(40, 60%, 90%);border-radius:2px;pointer-events:none;z-index:100;}#gateway-legacy-flow .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#0f254f;}#gateway-legacy-flow :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker orient="auto" markerHeight="12" markerWidth="12" markerUnits="userSpaceOnUse" refY="5" refX="6" viewBox="0 0 10 10" class="marker flowchart" id="gateway-legacy-flow_flowchart-pointEnd"><path style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 0 0 L 10 5 L 0 10 z"></path></marker><marker orient="auto" markerHeight="12" markerWidth="12" markerUnits="userSpaceOnUse" refY="5" refX="4.5" viewBox="0 0 10 10" class="marker flowchart" id="gateway-legacy-flow_flowchart-pointStart"><path style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 0 5 L 10 10 L 10 0 z"></path></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5" refX="11" viewBox="0 0 10 10" class="marker flowchart" id="gateway-legacy-flow_flowchart-circleEnd"><circle style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" r="5" cy="5" cx="5"></circle></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5" refX="-1" viewBox="0 0 10 10" class="marker flowchart" id="gateway-legacy-flow_flowchart-circleStart"><circle style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" r="5" cy="5" cx="5"></circle></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5.2" refX="12" viewBox="0 0 11 11" class="marker cross flowchart" id="gateway-legacy-flow_flowchart-crossEnd"><path style="stroke-width: 2; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 1,1 l 9,9 M 10,1 l -9,9"></path></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5.2" refX="-1" viewBox="0 0 11 11" class="marker cross flowchart" id="gateway-legacy-flow_flowchart-crossStart"><path style="stroke-width: 2; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 1,1 l 9,9 M 10,1 l -9,9"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"></g><g class="edgeLabels"></g><g class="nodes"><g transform="translate(-7.5, -8)" class="root"><g class="clusters"><g id="OLD" class="cluster default flowchart-label"><rect height="509.9541206359863" width="1282.3511810302734" y="8" x="8" ry="0" rx="0" style=""></rect><g transform="translate(649.1755905151367, 8)" class="cluster-label"><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">Legacy · 71a55af</tspan></text></g></g></g><g class="edgePaths"><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;stroke-width:2px;stroke-dasharray:3;" class="edge-thickness-normal edge-pattern-dotted flowchart-link LS-OM LE-OA" id="L-OM-OA-0" d="M182.555,203L182.555,211.333C182.555,219.667,182.555,236.333,182.555,252.117C182.555,267.9,182.555,282.8,182.555,290.25L182.555,297.7"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;stroke-width:2px;stroke-dasharray:3;" class="edge-thickness-normal edge-pattern-dotted flowchart-link LS-OA LE-OE" id="L-OA-OE-0" d="M182.555,353L182.555,360.083C182.555,367.167,182.555,381.333,215.006,398.626C247.458,415.919,312.361,436.339,344.813,446.549L377.264,456.758"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OC LE-OH" id="L-OC-OH-0" d="M832.39,68L832.39,76.333C832.39,84.667,832.39,101.333,832.39,117.117C832.39,132.9,832.39,147.8,832.39,155.25L832.39,162.7"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OH LE-OR" id="L-OH-OR-0" d="M740.969,203L697.435,211.333C653.901,219.667,566.833,236.333,532.595,252.434C498.357,268.534,516.95,284.068,526.246,291.835L535.542,299.602"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OR LE-OE" id="L-OR-OE-0" d="M569.531,353L569.531,360.083C569.531,367.167,569.531,381.333,546.694,398.128C523.857,414.923,478.183,434.346,455.347,444.057L432.51,453.768"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OR LE-OH" id="L-OR-OH-0" d="M620.854,303L637.961,294.667C655.069,286.333,689.284,269.667,719.084,253.465C748.885,237.264,774.27,221.528,786.962,213.66L799.655,205.792"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OH LE-OB" id="L-OH-OB-0" d="M860.621,203L874.064,211.333C887.508,219.667,914.394,236.333,937.368,253.644C960.342,270.955,979.404,288.911,988.935,297.888L998.466,306.866"></path><path marker-end="url(#gateway-legacy-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-OB LE-OH" id="L-OB-OH-0" d="M1054.461,310.5L1072.838,300.917C1091.216,291.333,1127.971,272.167,1106.185,254.426C1084.399,236.685,1004.072,220.37,963.909,212.212L923.745,204.055"></path></g><g class="edgeLabels"><g transform="translate(182.5546875, 253)" class="edgeLabel"><g transform="translate(-121.53829956054688, -25)" class="label"><rect height="50.00011444091797" width="242.82925415039062" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">initServiceDiscovery →</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">NewRouteManager / LoadRoutes /</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">WatchRoutes</tspan></text></g></g><g transform="translate(182.5546875, 395.5)" class="edgeLabel"><g transform="translate(-138.8359375, -17.5)" class="label"><rect height="35.00011444091797" width="277.3922119140625" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">Write config routes; watch change logs;</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">no snapshots for requests</tspan></text></g></g><g transform="translate(832.3902435302734, 118)" class="edgeLabel"><g transform="translate(-104.4609375, -25)" class="label"><rect height="50.00011444091797" width="208.68869018554688" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">sendConversationMessage →</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">Rewrite internal routes →</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">handleRequest(c)</tspan></text></g></g><g transform="translate(479.76524353027344, 253)" class="edgeLabel"><g transform="translate(-123.7734375, -17.5)" class="label"><rect height="35.00011444091797" width="247.2826690673828" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">GetRoute(routeKey) →</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">GetServiceAddresses(serviceName)</tspan></text></g></g><g transform="translate(569.5308685302734, 395.5)" class="edgeLabel"><g transform="translate(-118.6875, -17.5)" class="label"><rect height="35.00011444091797" width="237.12635803222656" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">Every successful dynamic forward</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">reads twice, synchronously</tspan></text></g></g><g transform="translate(723.4996185302734, 253)" class="edgeLabel"><g transform="translate(-99.9609375, -17.5)" class="label"><rect height="35.00011444091797" width="199.7198944091797" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">Return route and addresses;</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">handler takes addresses[0]</tspan></text></g></g><g transform="translate(941.2808685302734, 253)" class="edgeLabel"><g transform="translate(-97.8203125, -17.5)" class="label"><rect height="35.00011444091797" width="195.43861389160156" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">grpc.Dial → WithTimeout →</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">conn.Invoke</tspan></text></g></g><g transform="translate(1164.7261810302734, 253)" class="edgeLabel"><g transform="translate(-105.625, -17.5)" class="label"><rect height="35.00011444091797" width="211.03245544433594" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">After return, conn.Close;</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">handler writes HTTP response</tspan></text></g></g></g><g class="nodes"><g transform="translate(182.5546875, 185.5)" data-id="OM" data-node="true" id="flowchart-OM-0" class="node default default flowchart-label"><rect height="35" width="89.40625" y="-17.5" x="-44.703125" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -10)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">G/main.go</tspan></text></g></g><g transform="translate(182.5546875, 328)" data-id="OA" data-node="true" id="flowchart-OA-1" class="node default default flowchart-label"><rect height="50" width="279.109375" y="-25" x="-139.5546875" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -17.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">P/servicediscovery/route_manager.go</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">Startup-side RouteManager</tspan></text></g></g><g transform="translate(404.97618103027344, 465.47706031799316)" data-id="OE" data-node="true" id="flowchart-OE-5" class="node default default flowchart-label"><path transform="translate(-22.65625,-27.477064220183486)" d="M 0,6.651376146788991 a 22.65625,6.651376146788991 0,0,0 45.3125 0 a 22.65625,6.651376146788991 0,0,0 -45.3125 0 l 0,41.65137614678899 a 22.65625,6.651376146788991 0,0,0 45.3125 0 l 0,-41.65137614678899" style=""></path><g transform="translate(0, -10)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">etcd</tspan></text></g></g><g transform="translate(832.3902435302734, 50.5)" data-id="OC" data-node="true" id="flowchart-OC-2" class="node default default flowchart-label"><rect height="35" width="309.65625" y="-17.5" x="-154.828125" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -10)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">G/internal/handler/chat_conversations.go</tspan></text></g></g><g transform="translate(832.3902435302734, 185.5)" data-id="OH" data-node="true" id="flowchart-OH-3" class="node default default flowchart-label"><rect height="35" width="226.765625" y="-17.5" x="-113.3828125" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -10)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">G/internal/handler/handler.go</tspan></text></g></g><g transform="translate(569.5308685302734, 328)" data-id="OR" data-node="true" id="flowchart-OR-4" class="node default default flowchart-label"><rect height="50" width="279.109375" y="-25" x="-139.5546875" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -17.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">P/servicediscovery/route_manager.go</tspan><tspan class="row" x="0" dy="1em" xml:space="preserve">Forwarding-side RouteManager</tspan></text></g></g><g transform="translate(1020.9019622802734, 328)" data-id="OB" data-node="true" id="flowchart-OB-6" class="node default default flowchart-label"><rect height="35" width="178.265625" y="-17.5" x="-89.1328125" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -10)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">Business gRPC services</tspan></text></g></g></g></g></g></g></g></svg>
-  </div>
-  <figcaption style="margin-top:.5rem;font-size:.875rem;line-height:1.5">Legacy gateway request flow. Scroll sideways on smaller screens.</figcaption>
-</figure>
 
-This gateway has 4 daunting problems
+Diagram: legacy gateway request flow. The rendered diagram is an inline SVG in the original post file; its mermaid source is in the code block above.
+
+
+## This gateway has 4 daunting problems
 
 1. Super_daddy etcd :(
+
 Every HTTP request in this gateway syncs against etcd —
-stability risk: at high QPS, etcd eats the full read pressure — uh — it really shouldn't.
+
+
+Stability risk: at high QPS, etcd eats the full read pressure — uh — it really shouldn't.
+
+
 As a result, the moment the network jitters, responses slow down, or etcd crashes, the entire gateway is instantly paralyzed.
 
-2. one-night love 4 rpc
-This server dials a gRPC conn — however, it is disposable!!!
-Like the 1st problem — the TCP 3-way handshake and the HTTP/2 handshake on every request are totally wasting hardware resources!
-The short-lived conn leaves countless (4 real countless, to me) TIME_WAIT states, exhausting local ports; that might be the major reason 4 THROTTLE %.
+1. one-night love 4 rpc
 
-3. only_u~~~~
-Actually, if u delve into the architecture of this server, u can see several IPs in the pool — however, both IP 2 & 3 are just for showcase — yup, for showcase. Which means after the torture from etcd & RPC, all the traffic passed through ends up going to one destination. For example, once the etcd design has marked a server disabled, the load balancer drops this Mr. Disabled server straight into the Super Mario game.
-
-4. Timeout Control and Request Lifecycle
-This one is not that serious, but still — for RPC there are two stages: building the conn + the RPC. The previous archi starts the countdown only once the conn is built up — it's kind of dangerous cuz of accumulation — uhh, it does not mean inevitable OOM — but it is risky to have one, so it can be avoided.
+This server dials a gRPC conn — and then just throws it away!!!
 
 
-Every HTTP request hits etcd (two behaviors: etcd route & etcd address) —
+Like the first problem — the TCP 3-way handshake and the HTTP/2 handshake on every request totally waste hardware resources!
+
+
+The short-lived conn leaves countless (4 real countless, to me) TIME_WAIT states, exhausting local ports; that might be the main reason 4 THROTTLE %.
+
+1. only_u~~~~
+
+Actually, if u delve into the architecture of this server, u can see several IPs in the pool — however, both IP 2 & 3 are just for showcase — yup, for showcase. Which means after the torture from etcd & RPC, all the traffic ends up going to one destination. For example, once etcd marks a server disabled, the load balancer drops this Mr. Disabled server straight into the Super Mario game.
+
+1. Timeout Control and Request Lifecycle
+
+This one is not that serious, but still — for RPC there are two stages: building the conn + the RPC. The previous archi starts the countdown only once the conn is built up — it's kind of dangerous cuz of accumulation — uhh, it doesn't mean OOM is inevitable — but it is a real risk, so it can be avoided.
+
+
+# **SECTION II**
+
+
+Now we have some brilliant, tremendous, outstanding architecture!
+
+
+```mermaid
+flowchart TB
+    subgraph NEW["New · b41b020"]
+      direction TB
+      CF["P/config/config.go"]
+      NM["G/main.go"]
+      NC["G/internal/handler/chat_conversations.go"]
+      NH["G/internal/handler/handler.go"]
+      ND["G/internal/handler/forward_discovery.go"]
+      SM["G/internal/servicemanager/manager.go"]
+      RM["P/servicediscovery/route_manager.go"]
+      SN["P/servicediscovery/snapshot.go<br/>RouteManager snapshot methods"]
+      LB["G/internal/loadbalancer/loadbalancer.go"]
+      GC["G/internal/grpcclient/manager.go"]
+      NE[("etcd")]
+      NB["Business gRPC services"]
+
+      CF -.->|"ServiceDiscoveryConfig: refresh, staleness window, shadow sampling"| SM
+      NM -.->|"NewRouteManager → handler.Init: pass same instance"| NH
+      NH -.->|"Init → NewServiceManager: start run"| SM
+      SM -.->|"run → ReadSnapshot / WaitForSnapshotChange"| SN
+      SM -.->|"seedRoutes → PutRouteBatch"| SN
+      SN -.->|"transactional read, same revision, Watch from next revision, batch backfill"| NE
+      SM -.->|"snapshot publish callback retainSnapshotChannels"| ND
+      ND -.->|"RetainTargets: retire removed addresses after borrowed refs release"| GC
+
+      NC -->|"sendConversationMessage → record started → handleRequest(c, started)"| NH
+      NH -->|"normal mode: Lookup(routeKey)"| SM
+      SM -->|"return same-version route + instance snapshot"| NH
+      NH -->|"gatewayAddresses: normalize + dedupe"| ND
+      ND -->|"return candidate addresses to handler"| NH
+      NH -->|"Select(serviceName, addresses)"| LB
+      LB -->|"round-robin per service, return one address"| NH
+      NH -->|"GetClient(ctx, address): borrow shared connection within request budget"| GC
+      GC -->|"return channel + release"| NH
+      NH -->|"conn.Invoke: one business RPC"| NB
+      NB -->|"return result, handler replies HTTP + releases borrow"| NH
+      NH -->|"shadow mode only: GetRoute / GetServiceAddresses, still first address"| RM
+      RM -->|"direct in-request query"| NE
+      NH -.->|"shadow sampling: compareDiscovery, compare selection only"| ND
+      ND -.->|"Lookup: read snapshot for comparison, no more RPC"| SM
+    end
+```
+
+
+There are three things about the new archi I want to highlight as the innovations:
+
+1. Decoupling from etcd
+
+In the previous design, the entire system depended heavily on etcd.
+
+
+To fix that, I came up with this: with ServiceManager and Snapshot, the request chain no longer visits etcd every time — it checks the local snapshot first. So how does etcd stay in the loop? It updates through lookups too — Watch and ReadSnapshot are the two pieces that pull updates from etcd.
+
+
+Why did I call this decoupling? Because etcd acts as the control plane, and now it is isolated from the data plane. So etcd won't collapse easily, and even if it fails, users won't feel it.
+
+1. I/O killer
+
+The old one kind of just scales I/O, hh, maybe it can scale an I/O LLM.
+
+
+😊 🤝
+
+
+For HTTP/2 — via GC (grpcclient.manager) — this architecture pools RPCs: NH looks up GetClient(ctx, address), and RPCs are no longer closed, they're released. As a result, this design keeps TIME_WAIT and the TCP 3-way handshake under control, at an acceptable level.
+
+1. Load balancer
+
+Like the problem above — the previous server locked onto one address, which overloaded it.
+
+
+So, yup — load balancer: one straightforward path. One more thing: add a request time budget, starting at NC and counting through NH — GC sends the request within the deadline.
