@@ -175,3 +175,259 @@ Like the problem above — the previous server locked onto one address, which ov
 
 
 So, yup — load balancer: one straightforward path. One more thing: add a request time budget, starting at NC and counting through NH — GC sends the request within the deadline.
+
+
+# 
+
+
+# SECTION III
+
+
+Deployment - bringing gateway into production
+
+
+in this deployment - as a very-beginer i go for some mature update plan from GitHub & Netfliex’s tech blog.
+
+
+Thus here is what happened 
+
+1. release scope has covered 5 prs
+
+(1) reuse gRPC & time counting
+
+
+(2) snapshot & double-check etcd & load balancer
+
+
+(3) release for scope
+
+
+(4) chat & user retry
+
+
+(5) agent routing bug fix
+
+1. pre-production validation
+
+Here are three dimensions thatI test 
+
+
+-Functional Testing: I review the funtion’s definition & blocks for file changed
+
+
+-Performance Testing: based current code to verify the behavior
+
+
+-Failure Injection: simu the internet blocks, the pause, loss for internet issue & the server collapse
+
+
+Performance 
+
+
+| indi                   | original | #30    |        |
+| ---------------------- | -------- | ------ | ------ |
+| new tcp conn           | 45       | 0      | 45     |
+| etcd range             | 90       | 90     | 90     |
+| profile p99            | 6.46ms   | 4.81ms | 3.70ms |
+| Allocation for address | 36/0     | 36/0   | 18/18  |
+
+
+Parameter (made a 5-stage experiment)
+
+
+| snapshot refresh interval | 10s                     |
+| ------------------------- | ----------------------- |
+| max stale duration        | 60s                     |
+| health check interval     | 3s                      |
+| health check timeout      | 1s                      |
+| regi lease ttl            | 30s                     |
+| load balancing            | round robin per service |
+
+
+based this parameter final test 
+
+- 9rps continuing for 30min, totally 16200 times requests, 0 error!
+- 21 rps for surviving test - 15120 times request 0 error
+- -force stop 117 times request for chat has twice http 500
+
+ehh, frankly i don want to admit the 2 times but still - be honest to possible reader - 
+
+
+without stress test
+
+1. Why there is pr (5) agent route fix
+
+before the formal deployment - i check the same chat gateway & env to test this version & previous version - they both respond http 200
+
+
+which means that though the http status code, response time, health check are both verified the user still met some unexpected error
+
+
+thus to fix the route -
+
+
+I further check the 
+
+
+http response status
+
+
+the real route point
+
+
+the api usage
+
+
+the sol check log
+
+1. arifact management: freezing the release candidate
+
+one of the primary challenges in the real-life production deployment is ensuring consistnecy between the version that has been tested and the version that is actually deployed. 
+
+
+To maintain tracebility throughout the release process, I recorded three identifiers for each component:
+
+
+Git commit SHA&Container image digest&Configuration SHA-256
+
+
+since the final compatibility (5) exclusively modefied chat service, I retained the previously validated gateway and user service images and rebuilt only the affected component.
+
+
+API gateway&user service&chat service
+
+
+the resulting deployment artifacts were pack into somewhere that i want tell in this blog.
+
+
+this approach allowed each production component to remain independently traceble to its source revision, validated image, and tunime configuration.
+
+1. rollback rehearsal
+
+before introducing any changes to production, i wanted to establish how quickly teh sys could recover if my production goes to hell
+
+
+the upgrade involved three application services, a PostgreSQL schema migration, and changes to the Nginx reverse proxy, reverting a Git commit alone would have been insufficient to restore teh previous opertional version
+
+
+i extracted the exact container images running in production and restore them inside and isolated docker env to rehearse the complete rollback procedure
+
+
+what i do 
+
+
+gateway running-restore previous gateway-validate Nginx Upstream-validate and reload Nginx-verfiy mixed-version compatibility-restore previous user & chat service-verify profile, chat and history-redeploy gateway-verify original message IDs and receipts
+
+
+result
+
+
+profile recovery after gateway rollback:2.4s
+
+
+profile recovery after full rollback:4.9s
+
+
+chat recovery after full rollback:5.7s
+
+
+Nginx master process preserved[x]
+
+
+existing message receipts preserved[x]
+
+
+original message IDs recovered afer deployment[x]
+
+1. Production cutover
+
+with the release artifacts validated and the rollback procedure rehearsed, i initated the production deployment during a low-traffic window.
+
+
+give the existing infra and its single-gateway topology, I adopted a controlled maintenance-window deployment. The existing mini program & admin frontend remained unchaned throughout the process
+
+- sequence for deployment
+
+confirm low-traffic-preserve previous images and configurations-back up and validate postgresql-exe incremental database migration-verify chat service database permissions-deploy user and chat services-deploy api gateway-validate Nginx configuration and upstream-reload Nginx-perform health and endpoint checks-validation passed-retain new release & observe-exe rehearsed rollback- yeah!!!!!!!!!!!
+
+
+database 1st
+
+
+the incremental database migration was exe before deploying the updated chat service
+
+
+the ensured that the message receipt and the corresponding database permissions were available when the new application started
+
+
+the migration was also verified using the application;s actual database role, since a successful migration under anadmin account might bot able to gurantee that this application is usable
+
+
+backend service
+
+
+the updated user and chat service introduced auto lease recovery and instance-level health checks
+
+
+deploying these service first ensured that the new gateway could discover an evaluate backend instances correctly once its health-based routing mechanism became active
+
+
+this ordering also reduced the risk of .tmp excluding healthy legacy service during translation
+
+
+gateway before Nginx reload 
+
+
+recreating a container can change network address. With a statically configured upstream, existing Nginx workers may continure forwarding requests to an obsolete address
+
+
+after replacing the gateway, i there fore validated the upstream configuration and reloaded Nginx while preserving its master process
+
+
+this behavior had already been examined during the rollback session
+
+
+also do some in-flight requests 
+
+1. post-deployment veri
+
+the cutover took approx. 11s
+
+
+final deployment status
+
+
+api gateway healthy
+
+
+user service healthy
+
+
+chat service healthy
+
+
+postgresql migration healthy
+
+
+database permission veri
+
+
+.tmp account-based routing remove
+
+
+testing container stopped 
+
+
+frontend unchange
+
+
+# CONCLUSION
+
+
+throughout this upgrade, i feel like im linus
+
+
+ehh - however, every vibe coder might think like that
+
+
+but still this experience is really precious for me cuz i m making a demo into real-life production archi
